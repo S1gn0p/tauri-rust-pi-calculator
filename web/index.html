@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:" />
+  <title>Pi Calculator</title>
+  <link rel="stylesheet" href="./styles/tokens.css" />
+  <link rel="stylesheet" href="./styles/fluent.css" />
+  <link rel="stylesheet" href="./styles/animations.css" />
+</head>
+<body>
+  <!-- Native Mica shows through this layer on Windows 11; elsewhere it simulates Mica with CSS. -->
+  <div class="mica-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell" id="appShell">
+    <!-- Windows 11 Settings style NavigationView -->
+    <nav class="nav-view" id="navView" aria-label="Main navigation">
+      <div class="nav-top">
+        <button class="icon-button reveal-target pane-toggle" id="paneToggle" title="Expand / collapse navigation" aria-label="Expand or collapse navigation" data-i18n-title="navToggleTitle" data-i18n-aria="navToggleAria"></button>
+        <div class="brand-mark" aria-hidden="true">π</div>
+      </div>
+
+      <div class="nav-items" id="navItems">
+        <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
+        <button class="nav-item reveal-target active" data-page="compute" aria-current="page">
+          <span class="nav-icon" data-icon="calculator"></span>
+          <span class="nav-label" data-i18n="navCompute">Compute</span>
+        </button>
+        <button class="nav-item reveal-target" data-page="memory">
+          <span class="nav-icon" data-icon="memory"></span>
+          <span class="nav-label" data-i18n="navMemory">Memory Settings</span>
+        </button>
+      </div>
+
+      <div class="nav-footer">
+        <span class="footer-dot"></span>
+        <span class="footer-text">Chudnovsky · Fluent 2</span>
+      </div>
+    </nav>
+
+    <main class="content" id="content">
+      <div class="content-inner">
+        <div class="content-topbar">
+          <div class="content-topbar-spacer"></div>
+          <div class="lang-bar reveal-target" id="langBar" role="radiogroup" aria-label="Language">
+            <span class="lang-bar-label" data-i18n="languageLabel">Language</span>
+            <div class="lang-segmented">
+              <button type="button" class="lang-option active" data-lang="en" aria-pressed="true">English</button>
+              <button type="button" class="lang-option" data-lang="zh" aria-pressed="false">中文</button>
+            </div>
+          </div>
+        </div>
+        <!-- Page 1: Compute -->
+        <section class="page active" id="page-compute" aria-label="Compute">
+          <header class="page-header">
+            <h1 data-i18n="titleCompute">Pi Calculator</h1>
+            <p class="page-subtitle" data-i18n="subtitleCompute">Chudnovsky formula + binary splitting · exact integer arithmetic, every digit correct</p>
+          </header>
+
+          <div class="card reveal-target">
+            <div class="card-head">
+              <div class="card-title-group">
+                <h2 data-i18n="computeControl">Computation Control</h2>
+                <p class="card-desc" id="statusText">Ready. Click "Start" to begin.</p>
+              </div>
+              <div class="progress-ring" id="progressRing" hidden aria-label="Computing">
+                <svg viewBox="0 0 40 40" aria-hidden="true">
+                  <circle class="ring-track" cx="20" cy="20" r="16" />
+                  <circle class="ring-arc" cx="20" cy="20" r="16" />
+                </svg>
+              </div>
+            </div>
+
+            <div class="digits-panel">
+              <div class="digits-toolbar">
+                <span class="state-badge" id="stateBadge">Not started</span>
+                <button class="subtle-button reveal-target" id="copyBtn" data-i18n="copyPreview">Copy preview</button>
+              </div>
+              <div class="digits-viewport" id="digitsViewport">
+                <code class="digits-text" id="digitsDisplay"><span id="digitsHead">3.</span><span id="digitsEllipsis" class="digits-ellipsis" hidden>…</span><span id="digitsTail"></span></code>
+              </div>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat">
+                <span class="stat-label" data-i18n="statDigits">Decimal digits</span>
+                <span class="stat-value" id="statDigits">0</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="statMemory">Estimated memory</span>
+                <span class="stat-value" id="statMemory">0 B</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="statElapsed">Active time</span>
+                <span class="stat-value" id="statElapsed">0.0 s</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="statSpeed">Speed</span>
+                <span class="stat-value" id="statSpeed">0 digits/s</span>
+              </div>
+            </div>
+
+            <div class="actions-row">
+              <button class="accent-button reveal-target" id="primaryBtn">
+                <span class="btn-icon" id="primaryIcon"></span>
+                <span id="primaryLabel">Start</span>
+              </button>
+              <button class="standard-button reveal-target" id="clearBtn">
+                <span class="btn-icon" data-icon="clear"></span>
+                <span data-i18n="clear">Clear</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card reveal-target">
+            <div class="card-head">
+              <div class="card-title-group">
+                <h2 data-i18n="saveRecord">Save Record</h2>
+                <p class="card-desc" data-i18n="saveDesc" data-i18n-html="1">Results are saved as <code>pi_&lt;timestamp&gt;_&lt;digits&gt;digits.txt</code> in the app folder.</p>
+              </div>
+            </div>
+            <div class="save-row">
+              <div class="save-info">
+                <div class="save-path" id="savePath">Not saved yet</div>
+                <div class="save-meta" id="saveMeta">Pausing keeps the result in memory. "Clear" or closing the window saves first, then releases memory.</div>
+              </div>
+              <button class="standard-button reveal-target" id="copyPathBtn" data-i18n="copyPath">Copy path</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Page 2: Memory settings -->
+        <section class="page" id="page-memory" aria-label="Memory settings">
+          <header class="page-header">
+            <h1 data-i18n="titleMemory">Memory Settings</h1>
+            <p class="page-subtitle" data-i18n="subtitleMemory">Limit memory usage during computation to avoid exhausting system memory.</p>
+          </header>
+
+          <div class="card reveal-target" id="limitCard">
+            <div class="card-head">
+              <div class="card-title-group">
+                <h2 data-i18n="customLimit">Custom Memory Limit</h2>
+                <p class="card-desc" id="limitHint">Default is 80% of physical memory (falls back to 4 GB if detection fails).</p>
+              </div>
+            </div>
+
+            <div class="limit-control-row">
+              <div class="limit-value-box">
+                <input type="text" inputmode="numeric" id="limitInput" aria-label="Memory limit (MB)" value="4096" data-i18n-aria="limitInputAria" />
+                <span class="unit">MB</span>
+              </div>
+              <div class="slider-wrap">
+                <input type="range" class="fluent-slider" id="limitSlider" min="1" max="4096" value="4096" aria-label="Memory limit slider" data-i18n-aria="limitSliderAria" />
+                <div class="slider-scale"><span>1 MB</span><span id="sliderMaxLabel">4096 MB</span></div>
+              </div>
+            </div>
+
+            <div class="card-footer-row">
+              <span class="info-text" id="limitEquivalent">About 4.00 GB</span>
+              <button class="standard-button reveal-target" id="resetLimitBtn" data-i18n="resetDefault">Reset to 80% default</button>
+            </div>
+          </div>
+
+          <div class="card reveal-target">
+            <div class="setting-row">
+              <div class="setting-text">
+                <h2 data-i18n="unlimited">No Limit</h2>
+                <p class="card-desc" data-i18n="unlimitedDesc">Do not set a manual memory limit. If system memory is nearly exhausted, a checkpoint is saved and computation stops. When enabled, the custom limit controls above are disabled.</p>
+              </div>
+              <label class="fluent-switch" aria-label="No limit" data-i18n-aria="unlimitedAria">
+                <input type="checkbox" id="unlimitedToggle" />
+                <span class="switch-track"><span class="switch-knob"></span></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="card reveal-target">
+            <div class="card-head">
+              <div class="card-title-group">
+                <h2 data-i18n="systemInfo">System Information</h2>
+                <p class="card-desc" data-i18n="systemInfoDesc">Detected via GlobalMemoryStatusEx (Windows) / /proc/meminfo.</p>
+              </div>
+            </div>
+            <div class="stats-grid two">
+              <div class="stat">
+                <span class="stat-label" data-i18n="sysTotal">Total physical memory</span>
+                <span class="stat-value" id="sysTotal">Detecting…</span>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="sysLimit">Effective limit</span>
+                <span class="stat-value" id="sysLimit">—</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

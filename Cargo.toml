@@ -1,0 +1,10 @@
+[workspace]
+members = ["src-tauri", "legacy-egui"]
+resolver = "2"
+
+# Keep the workspace release profile light so the preserved legacy-egui member
+# (eframe + wgpu + naga, hundreds of crates) does not require a very long cold
+# LTO build. The π kernel is already O(n log² n) and needs no LTO to be fast.
+[profile.release]
+opt-level = 3
+panic = "abort"

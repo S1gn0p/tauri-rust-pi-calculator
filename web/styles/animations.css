@@ -1,0 +1,106 @@
+/* ==========================================================================
+   Fluent 2 motion: Reveal highlight, page crossfade, hover/press easing
+   Easing mirrors WinUI 3's cubic-bezier(0.2, 0, 0, 1) ( ≈ MicaBackdrop / FastOutSlowIn ).
+   ========================================================================== */
+
+/* Pointer-following Reveal highlight on cards, nav items and buttons.
+   JS updates --mx / --my (percentages) on pointermove. */
+.reveal-target::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 50%),
+    var(--reveal-color),
+    transparent 70%
+  );
+  transition: opacity var(--dur-normal) var(--ease-fluent);
+  z-index: 0;
+}
+.reveal-target:hover::before { opacity: 1; }
+.reveal-target > * { position: relative; z-index: 1; }
+
+/* Subtle 1px border illumination on card hover (Fluent Reveal border) */
+.card.reveal-target::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  background: radial-gradient(
+    260px circle at var(--mx, 50%) var(--my, 50%),
+    var(--reveal-border),
+    transparent 70%
+  ) border-box;
+  -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity var(--dur-normal) var(--ease-fluent);
+  z-index: 0;
+}
+.card.reveal-target:hover::after { opacity: 1; }
+
+/* Smooth press feedback (scale ~0.98) with elastic-feeling release */
+.accent-button, .standard-button, .subtle-button, .nav-item, .icon-button {
+  will-change: transform;
+  transition-timing-function: var(--ease-fluent);
+}
+.accent-button:active,
+.standard-button:active,
+.subtle-button:active,
+.nav-item:active { transform: scale(0.98); }
+.icon-button:active { transform: scale(0.96); }
+
+/* Page crossfade + slight vertical slide (no abrupt jump) */
+.page {
+  grid-area: page;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-nav) var(--ease-fluent),
+    transform var(--dur-nav) var(--ease-fluent),
+    visibility 0s linear var(--dur-nav);
+}
+.page.active {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+.content-inner {
+  display: grid;
+  grid-template-areas: "page";
+  align-items: start;
+}
+
+/* Badge / status gentle pulse while computing */
+.state-badge.running::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: badge-pulse 1.5s var(--ease-standard) infinite;
+}
+@keyframes badge-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

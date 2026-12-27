@@ -1,0 +1,150 @@
+/* ==========================================================================
+   Fluent 2 / Windows 11 design tokens
+   Mirrors Fluent UI React v9 neutral/brand ramps and Win11 Settings surfaces.
+   ========================================================================== */
+
+:root {
+  /* Typography — Segoe UI Variable first, system CJK fallback */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Cascadia Code", "Consolas", "Segoe UI Mono", monospace;
+
+  /* Geometry */
+  --radius-window: 8px;
+  --radius-card: 8px;
+  --radius-control: 6px;
+  --radius-pill: 999px;
+  --nav-expanded: 236px;
+  --nav-collapsed: 68px;
+  --ease-fluent: cubic-bezier(0.2, 0, 0, 1);
+  --ease-standard: cubic-bezier(0.33, 0, 0.67, 1);
+  --dur-fast: 120ms;
+  --dur-normal: 220ms;
+  --dur-nav: 230ms;
+
+  /* Light theme — Fluent 2 neutral surfaces */
+  --mica-tint-1: rgba(232, 240, 250, 0.55);
+  --mica-tint-2: rgba(246, 244, 252, 0.48);
+  --bg-layer: rgba(243, 243, 243, 0.62);
+  --nav-bg: rgba(246, 246, 246, 0.52);
+  --card-bg: rgba(255, 255, 255, 0.74);
+  --card-bg-hover: rgba(255, 255, 255, 0.88);
+  --card-stroke: rgba(0, 0, 0, 0.075);
+  --card-stroke-hover: rgba(0, 0, 0, 0.13);
+  --divider: rgba(0, 0, 0, 0.08);
+
+  --text-primary: #1b1b1b;
+  --text-secondary: #5b5b5b;
+  --text-tertiary: #767676;
+  --text-disabled: #a3a3a3;
+
+  --accent: #0067c0;
+  --accent-hover: #005ba6;
+  --accent-pressed: #004e8c;
+  --accent-on: #ffffff;
+  --accent-soft: rgba(0, 103, 192, 0.09);
+  --accent-soft-hover: rgba(0, 103, 192, 0.14);
+
+  --subtle-fill: rgba(0, 0, 0, 0.035);
+  --subtle-fill-hover: rgba(0, 0, 0, 0.06);
+  --subtle-fill-pressed: rgba(0, 0, 0, 0.095);
+  --reveal-color: rgba(255, 255, 255, 0.62);
+  --reveal-border: rgba(0, 0, 0, 0.12);
+
+  --control-bg: rgba(255, 255, 255, 0.78);
+  --control-stroke: rgba(0, 0, 0, 0.16);
+  --control-stroke-hover: rgba(0, 0, 0, 0.28);
+  --track-bg: rgba(0, 0, 0, 0.11);
+  --switch-off: rgba(0, 0, 0, 0.24);
+  --switch-knob: #ffffff;
+
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.055), 0 8px 24px rgba(0, 0, 0, 0.035);
+  --shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.05);
+  --shadow-flyout: 0 8px 24px rgba(0, 0, 0, 0.14);
+  --scroll-thumb: rgba(0, 0, 0, 0.22);
+  --scroll-thumb-hover: rgba(0, 0, 0, 0.36);
+  color-scheme: light;
+}
+
+:root.theme-dark {
+  --mica-tint-1: rgba(28, 46, 68, 0.42);
+  --mica-tint-2: rgba(44, 34, 62, 0.35);
+  --bg-layer: rgba(32, 32, 32, 0.56);
+  --nav-bg: rgba(28, 28, 28, 0.46);
+  --card-bg: rgba(48, 48, 48, 0.66);
+  --card-bg-hover: rgba(56, 56, 56, 0.78);
+  --card-stroke: rgba(255, 255, 255, 0.085);
+  --card-stroke-hover: rgba(255, 255, 255, 0.17);
+  --divider: rgba(255, 255, 255, 0.1);
+
+  --text-primary: #f5f5f5;
+  --text-secondary: #c2c2c2;
+  --text-tertiary: #9d9d9d;
+  --text-disabled: #6e6e6e;
+
+  /* Win11 dark-mode accent is a light blue with dark foreground */
+  --accent: #60cdff;
+  --accent-hover: #7ad8ff;
+  --accent-pressed: #4cc0f5;
+  --accent-on: #0a1c26;
+  --accent-soft: rgba(96, 205, 255, 0.13);
+  --accent-soft-hover: rgba(96, 205, 255, 0.2);
+
+  --subtle-fill: rgba(255, 255, 255, 0.055);
+  --subtle-fill-hover: rgba(255, 255, 255, 0.09);
+  --subtle-fill-pressed: rgba(255, 255, 255, 0.13);
+  --reveal-color: rgba(255, 255, 255, 0.10);
+  --reveal-border: rgba(255, 255, 255, 0.18);
+
+  --control-bg: rgba(58, 58, 58, 0.78);
+  --control-stroke: rgba(255, 255, 255, 0.2);
+  --control-stroke-hover: rgba(255, 255, 255, 0.34);
+  --track-bg: rgba(255, 255, 255, 0.16);
+  --switch-off: rgba(255, 255, 255, 0.28);
+  --switch-knob: #f5f5f5;
+
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.18);
+  --shadow-card-hover: 0 4px 16px rgba(0, 0, 0, 0.34), 0 14px 36px rgba(0, 0, 0, 0.22);
+  --shadow-flyout: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --scroll-thumb: rgba(255, 255, 255, 0.24);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.4);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text-primary);
+  /* Native Mica/DWM backdrop is visible through the transparent WebView. */
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button, input { font-family: inherit; font-size: inherit; color: inherit; }
+code { font-family: var(--font-mono); }
+
+/* Win11 thin rounded scrollbars */
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  border-radius: var(--radius-pill);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  transition: background var(--dur-fast) var(--ease-fluent);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}

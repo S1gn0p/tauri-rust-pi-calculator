@@ -1,0 +1,14 @@
+{
+  "name": "pi-fluent-tauri",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Windows 11 Fluent 2 / WinUI 3 style Pi calculator (Tauri 2 + Rust)",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}
