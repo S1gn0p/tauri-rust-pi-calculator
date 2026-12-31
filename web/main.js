@@ -296,13 +296,10 @@ window.addEventListener('resize', moveIndicator);
 /* --------------------------------------------------------------------------
    Digits display: keep complete digits in JS, render bounded preview
    -------------------------------------------------------------------------- */
-const HEAD_LEN = 100;
-const TAIL_LEN = 400;
-
 function renderDigits() {
   const text = ui.head + ui.tail;
   const total = 2 + ui.digits; // "3." + fractional digits
-  if (total <= HEAD_LEN + TAIL_LEN) {
+  if (text.length >= total) {
     els.digitsHead.textContent = text;
     els.digitsTail.textContent = '';
     els.digitsEllipsis.hidden = true;
@@ -313,16 +310,13 @@ function renderDigits() {
   }
 }
 
-function appendDigits(chunk) {
-  const text = ui.head + ui.tail + chunk;
-  ui.digits += chunk.length;
-  if (text.length <= HEAD_LEN + TAIL_LEN) {
-    ui.head = text;
-    ui.tail = '';
-  } else {
-    ui.head = text.slice(0, HEAD_LEN);
-    ui.tail = text.slice(-TAIL_LEN);
+function showDigitPreview(payload) {
+  if (payload.head) {
+    const digits = payload.head;
+    ui.head = digits.length ? `${digits[0]}.${digits.slice(1)}` : '3.';
+    ui.tail = payload.chunk || '';
   }
+  ui.digits = payload.digits || 0;
   renderDigits();
 }
 
@@ -374,9 +368,9 @@ function setState(state, messageKey, messageVars, rawMessage) {
 
 function updateStats({ digits, estimatedBytes, elapsedMs, speed }) {
   if (digits !== undefined) els.statDigits.textContent = fmtInt(digits);
-  if (estimatedBytes !== undefined) els.statMemory.textContent = formatBytes(estimatedBytes);
-  if (elapsedMs !== undefined) els.statElapsed.textContent = `${(elapsedMs / 1000).toFixed(1)} s`;
-  if (speed !== undefined) {
+  if (estimatedBytes > 0) els.statMemory.textContent = formatBytes(estimatedBytes);
+  if (elapsedMs > 0) els.statElapsed.textContent = `${(elapsedMs / 1000).toFixed(1)} s`;
+  if (speed !== undefined && speed >= 0) {
     els.statSpeed.textContent = speed <= 0
       ? t('speedZero')
       : speed >= 1e6
@@ -608,7 +602,7 @@ async function init() {
     applyLanguage(ui.lang); // refresh labels with real default memory
 
     if (init.darkMode) applyTheme(true);
-    if (init.micaApplied) document.body.classList.add('native-mica');
+    if (init.micaApplied) document.documentElement.classList.add('native-mica');
   } catch (err) {
     setStatus('backendError', { err: String(err) });
   }
@@ -616,7 +610,7 @@ async function init() {
   await listen('pi-event', ({ payload }) => {
     switch (payload.type) {
       case 'progress':
-        appendDigits(payload.chunk || '');
+        showDigitPreview(payload);
         updateStats(payload);
         setState('computing');
         break;
@@ -624,12 +618,10 @@ async function init() {
         updateStats(payload);
         setState('paused', 'statusPaused');
         break;
-      case 'saved': {
+      case 'stopped': {
         const reason = localizeReason(payload.reason);
-        setSaved(payload.path, 'savedReason', { reason, digits: fmtInt(payload.digits) });
-        if (String(payload.reason).includes('已自动保存并停止') || /stopped/i.test(String(payload.reason))) {
-          setState('finished', null, null, reason);
-        }
+        setSaved(payload.path || '', 'savedReason', { reason, digits: fmtInt(payload.digits) });
+        setState('finished', null, null, reason);
         break;
       }
       case 'cleared':

@@ -1,37 +1,28 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! π 计算器 — Tauri 2 + Windows 11 Fluent 2 / WinUI 3 style desktop app.
-//!
-//! The visual layer lives in `web/` (HTML / CSS / vanilla ES modules) and uses
-//! Fluent 2 tokens, Mica (native DWM backdrop on Windows 11 + CSS simulation),
-//! sliding NavigationView indicator, Reveal hover highlights and Win11 controls.
-//! This Rust backend provides high-speed Chudnovsky binary-splitting π
-//! computation, memory policy enforcement and saving next to the executable.
-
 mod memory;
 mod pi;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-
-/// Set during setup when the Windows 11 DWM Mica backdrop was applied.
-static MICA_APPLIED: AtomicBool = AtomicBool::new(false);
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{AppHandle, Listener, Manager, State};
+use tauri::{AppHandle, Manager, State, WindowEvent};
 
 use memory::{bytes_to_mb, default_limit_bytes, format_bytes, mb_to_bytes, system_memory};
 use pi::{MemoryPolicy, WorkerCommand};
 
 struct AppState {
     policy: Arc<Mutex<MemoryPolicy>>,
-    cmd_tx: Arc<Mutex<Option<Sender<WorkerCommand>>>>,
-    abort: Arc<AtomicBool>,
-    running: Arc<AtomicBool>,
+    cmd_tx: Mutex<Option<Sender<WorkerCommand>>>,
+    abort: Mutex<Option<Arc<AtomicBool>>>,
+    worker_alive: Arc<AtomicBool>,
     paused: Arc<AtomicBool>,
-    cleared: Arc<AtomicBool>,
+    clearing: Arc<AtomicBool>,
+    closing: Arc<AtomicBool>,
+    lifecycle: Mutex<()>,
 }
 
 impl AppState {
@@ -39,11 +30,13 @@ impl AppState {
         let limit = default_limit_bytes();
         Self {
             policy: Arc::new(Mutex::new(MemoryPolicy::Limited { limit_bytes: limit })),
-            cmd_tx: Arc::new(Mutex::new(None)),
-            abort: Arc::new(AtomicBool::new(false)),
-            running: Arc::new(AtomicBool::new(false)),
+            cmd_tx: Mutex::new(None),
+            abort: Mutex::new(None),
+            worker_alive: Arc::new(AtomicBool::new(false)),
             paused: Arc::new(AtomicBool::new(false)),
-            cleared: Arc::new(AtomicBool::new(true)),
+            clearing: Arc::new(AtomicBool::new(false)),
+            closing: Arc::new(AtomicBool::new(false)),
+            lifecycle: Mutex::new(()),
         }
     }
 }
@@ -79,39 +72,62 @@ fn initial_state(state: State<'_, AppState>) -> InitialState {
         limit_mb: limit_mb.clamp(1, slider_max),
         unlimited,
         dark_mode: system_dark_mode(),
-        mica_applied: MICA_APPLIED.load(Ordering::SeqCst),
+        mica_applied: is_mica_applied(),
         executable_dir: pi::executable_dir().to_string_lossy().into_owned(),
     }
 }
 
-#[tauri::command]
-fn mica_applied() -> bool {
-    MICA_APPLIED.load(Ordering::SeqCst)
+fn is_mica_applied() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        MICA_APPLIED.load(Ordering::SeqCst)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        false
+    }
 }
 
 #[tauri::command]
 fn start_calculation(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    if state.running.load(Ordering::SeqCst) {
+    let _guard = state.lifecycle.lock().unwrap();
+    if state.closing.load(Ordering::SeqCst) {
+        return Err("应用正在关闭".into());
+    }
+    if state.worker_alive.load(Ordering::SeqCst) {
         return Ok(());
     }
     let (cmd_tx, cmd_rx) = mpsc::channel();
-    *state.cmd_tx.lock().unwrap() = Some(cmd_tx);
-    state.running.store(true, Ordering::SeqCst);
+    let abort = Arc::new(AtomicBool::new(false));
+    state.worker_alive.store(true, Ordering::SeqCst);
     state.paused.store(false, Ordering::SeqCst);
-    state.cleared.store(false, Ordering::SeqCst);
-    state.abort.store(false, Ordering::SeqCst);
-
-    pi::start_worker(app, state.policy.clone(), state.abort.clone(), cmd_rx);
+    state.clearing.store(false, Ordering::SeqCst);
+    *state.cmd_tx.lock().unwrap() = Some(cmd_tx);
+    *state.abort.lock().unwrap() = Some(abort.clone());
+    if let Err(e) = pi::start_worker(
+        app,
+        state.policy.clone(),
+        abort,
+        state.worker_alive.clone(),
+        cmd_rx,
+    ) {
+        state.worker_alive.store(false, Ordering::SeqCst);
+        *state.cmd_tx.lock().unwrap() = None;
+        *state.abort.lock().unwrap() = None;
+        return Err(e);
+    }
     Ok(())
 }
 
 #[tauri::command]
 fn pause_calculation(state: State<'_, AppState>) -> Result<(), String> {
-    if !state.running.load(Ordering::SeqCst) || state.paused.load(Ordering::SeqCst) {
+    let _guard = state.lifecycle.lock().unwrap();
+    if !state.worker_alive.load(Ordering::SeqCst) || state.paused.load(Ordering::SeqCst) {
         return Ok(());
     }
-    // Cancel an in-flight precision stage immediately.
-    state.abort.store(true, Ordering::SeqCst);
+    if let Some(abort) = state.abort.lock().unwrap().as_ref() {
+        abort.store(true, Ordering::SeqCst);
+    }
     if let Some(tx) = state.cmd_tx.lock().unwrap().as_ref() {
         let _ = tx.send(WorkerCommand::Pause);
     }
@@ -121,10 +137,10 @@ fn pause_calculation(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 fn resume_calculation(state: State<'_, AppState>) -> Result<(), String> {
-    if !state.running.load(Ordering::SeqCst) || !state.paused.load(Ordering::SeqCst) {
+    let _guard = state.lifecycle.lock().unwrap();
+    if !state.worker_alive.load(Ordering::SeqCst) || !state.paused.load(Ordering::SeqCst) {
         return Ok(());
     }
-    state.abort.store(false, Ordering::SeqCst);
     if let Some(tx) = state.cmd_tx.lock().unwrap().as_ref() {
         let _ = tx.send(WorkerCommand::Resume);
     }
@@ -133,22 +149,44 @@ fn resume_calculation(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn clear_calculation(state: State<'_, AppState>) -> Result<(), String> {
-    if !state.running.load(Ordering::SeqCst) {
+fn clear_calculation(state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
+    let _guard = state.lifecycle.lock().unwrap();
+    if state.clearing.swap(true, Ordering::SeqCst) {
         return Ok(());
     }
-    state.abort.store(true, Ordering::SeqCst);
+    if !state.worker_alive.load(Ordering::SeqCst) {
+        // No worker: nothing to save, just tell frontend to reset.
+        state.clearing.store(false, Ordering::SeqCst);
+        let _ = tauri::Emitter::emit(
+            &app,
+            "pi-event",
+            pi::PiEvent::Cleared {
+                path: None,
+                error: None,
+            },
+        );
+        return Ok(());
+    }
+    if let Some(abort) = state.abort.lock().unwrap().as_ref() {
+        abort.store(true, Ordering::SeqCst);
+    }
     if let Some(tx) = state.cmd_tx.lock().unwrap().take() {
         let _ = tx.send(WorkerCommand::Clear);
     }
-    state.running.store(false, Ordering::SeqCst);
     state.paused.store(false, Ordering::SeqCst);
+    // Worker will emit Cleared and exit; clearing flag reset by worker-exit watcher
+    // (or by a small timeout guard below) is not needed because exit guard sets
+    // worker_alive false and frontend gets Cleared. We reset clearing here so a
+    // later clear after finish is possible.
+    state.clearing.store(false, Ordering::SeqCst);
     Ok(())
 }
 
 #[tauri::command]
 fn set_memory_limit_mb(state: State<'_, AppState>, mb: u64) -> Result<(), String> {
-    let total = system_memory().map(|m| m.total_bytes).unwrap_or(4 * 1024 * 1024 * 1024);
+    let total = system_memory()
+        .map(|m| m.total_bytes)
+        .unwrap_or(4 * 1024 * 1024 * 1024);
     let slider_max = bytes_to_mb(total).max(4096);
     let mb = mb.clamp(1, slider_max);
     let mut policy = state.policy.lock().unwrap();
@@ -174,6 +212,22 @@ fn set_unlimited(state: State<'_, AppState>, unlimited: bool) -> Result<(), Stri
 }
 
 #[cfg(target_os = "windows")]
+fn windows_build_number() -> Option<u32> {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    use winreg::RegKey;
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = hklm
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .ok()?;
+    // CurrentBuild is a string like "22631"; CurrentBuildNumber may also exist.
+    let s: String = key
+        .get_value("CurrentBuildNumber")
+        .or_else(|_| key.get_value("CurrentBuild"))
+        .ok()?;
+    s.parse::<u32>().ok()
+}
+
+#[cfg(target_os = "windows")]
 fn system_dark_mode() -> bool {
     use winreg::enums::HKEY_CURRENT_USER;
     use winreg::RegKey;
@@ -190,28 +244,21 @@ fn system_dark_mode() -> bool {
     false
 }
 
-/// Apply native Windows 11 Mica backdrop, rounded window corners and a
-/// system-following dark/light title bar via DWM.
 #[cfg(target_os = "windows")]
-fn apply_fluent_window(window: &tauri::WebviewWindow) {
+static MICA_APPLIED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "windows")]
+fn apply_theme_attributes(window: &tauri::WebviewWindow, dark: bool) {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     use std::ffi::c_void;
 
+    const DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: u32 = 19;
     const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
-    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
-    const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
-    const DWMWCP_ROUND: u32 = 2;
-    const DWMSBT_MAINWINDOW: u32 = 2;
-    const DWMSBT_TRANSIENTWINDOW: u32 = 3;
 
     #[link(name = "dwmapi")]
     extern "system" {
-        fn DwmSetWindowAttribute(
-            hwnd: *mut c_void,
-            attr: u32,
-            value: *const u32,
-            size: u32,
-        ) -> i32;
+        fn DwmSetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *const u32, size: u32)
+            -> i32;
     }
 
     let hwnd = match window.window_handle() {
@@ -222,37 +269,138 @@ fn apply_fluent_window(window: &tauri::WebviewWindow) {
         Err(_) => return,
     };
     unsafe {
-        let dark = system_dark_mode() as u32;
-        DwmSetWindowAttribute(
+        let dark_u32 = dark as u32;
+        // Attribute 20 is the modern one; 19 for older Win10 builds.
+        let attr = if windows_build_number().unwrap_or(0) > 18985 {
+            DWMWA_USE_IMMERSIVE_DARK_MODE
+        } else {
+            DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1
+        };
+        let _ = DwmSetWindowAttribute(hwnd, attr, &dark_u32 as *const u32, 4);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn apply_fluent_window(window: &tauri::WebviewWindow, dark: bool) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use std::ffi::c_void;
+
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+    const DWMWA_MICA_EFFECT: u32 = 1029;
+    const DWMWCP_ROUND: u32 = 2;
+    const DWMSBT_MAINWINDOW: u32 = 2;
+    const DWMSBT_NONE: u32 = 1;
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(hwnd: *mut c_void, attr: u32, value: *const u32, size: u32)
+            -> i32;
+        fn DwmExtendFrameIntoClientArea(hwnd: *mut c_void, margins: *const i32) -> i32;
+    }
+
+    #[repr(C)]
+    struct AccentPolicy {
+        state: i32,
+        flags: i32,
+        gradient_color: u32,
+        animation_id: i32,
+    }
+
+    #[repr(C)]
+    struct WindowCompositionAttributeData {
+        attribute: u32,
+        data: *mut c_void,
+        size: usize,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetModuleHandleW(module_name: *const u16) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, proc_name: *const u8) -> *mut c_void;
+    }
+
+    let hwnd = match window.window_handle() {
+        Ok(handle) => match handle.as_raw() {
+            RawWindowHandle::Win32(w) => w.hwnd.get() as *mut c_void,
+            _ => return,
+        },
+        Err(_) => return,
+    };
+
+    apply_theme_attributes(window, dark);
+    let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+
+    unsafe {
+        let corner = DWMWCP_ROUND;
+        let _ = DwmSetWindowAttribute(
             hwnd,
-            DWMWA_USE_IMMERSIVE_DARK_MODE,
-            &dark as *const u32,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corner as *const u32,
             4,
         );
-        let corner = DWMWCP_ROUND;
-        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corner, 4);
-        // Windows 11 22H2+: Mica; fall back to Acrylic (transient window).
-        let mut backdrop = DWMSBT_MAINWINDOW;
-        if DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, 4) == 0 {
-            MICA_APPLIED.store(true, Ordering::SeqCst);
-        } else {
-            backdrop = DWMSBT_TRANSIENTWINDOW;
-            if DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop, 4) == 0 {
-                MICA_APPLIED.store(true, Ordering::SeqCst);
+
+        let mut mica = false;
+        let build = windows_build_number().unwrap_or(0);
+        if build >= 22621 {
+            let margins = [-1i32; 4];
+            let _ = DwmExtendFrameIntoClientArea(hwnd, margins.as_ptr());
+            mica = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_SYSTEMBACKDROP_TYPE,
+                &DWMSBT_MAINWINDOW as *const u32,
+                4,
+            ) == 0;
+        } else if build >= 22000 {
+            let margins = [-1i32; 4];
+            let _ = DwmExtendFrameIntoClientArea(hwnd, margins.as_ptr());
+            let enabled = 1u32;
+            mica = DwmSetWindowAttribute(hwnd, DWMWA_MICA_EFFECT, &enabled as *const u32, 4) == 0;
+        }
+
+        if !mica {
+            let none = DWMSBT_NONE;
+            let disabled = 0u32;
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &none as *const u32, 4);
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_MICA_EFFECT, &disabled as *const u32, 4);
+
+            let accent = AccentPolicy {
+                state: 4,
+                flags: 2,
+                gradient_color: if dark { 0xCC202020 } else { 0xCCF3F3F3 },
+                animation_id: 0,
+            };
+            let mut data = WindowCompositionAttributeData {
+                attribute: 19,
+                data: &accent as *const AccentPolicy as *mut c_void,
+                size: std::mem::size_of::<AccentPolicy>(),
+            };
+            let user32_name: Vec<u16> = "user32.dll".encode_utf16().chain(Some(0)).collect();
+            let user32 = GetModuleHandleW(user32_name.as_ptr());
+            if !user32.is_null() {
+                let proc = GetProcAddress(user32, b"SetWindowCompositionAttribute\0".as_ptr());
+                if !proc.is_null() {
+                    let set_window_composition_attribute: unsafe extern "system" fn(
+                        *mut c_void,
+                        *mut WindowCompositionAttributeData,
+                    )
+                        -> i32 = std::mem::transmute(proc);
+                    let _ = set_window_composition_attribute(hwnd, &mut data);
+                }
             }
         }
+        MICA_APPLIED.store(mica, Ordering::SeqCst);
     }
 }
 
 #[cfg(not(target_os = "windows"))]
-fn apply_fluent_window(_window: &tauri::WebviewWindow) {}
+fn apply_fluent_window(_window: &tauri::WebviewWindow, _dark: bool) {}
 
 fn main() {
     tauri::Builder::default()
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             initial_state,
-            mica_applied,
             start_calculation,
             pause_calculation,
             resume_calculation,
@@ -262,51 +410,54 @@ fn main() {
         ])
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
-                apply_fluent_window(&window);
+                apply_fluent_window(&window, system_dark_mode());
             }
-            // Track worker completion so (a) closing the window waits for the
-            // final result file to be written and (b) auto-stop resets the UI
-            // state so the user can start a new calculation.
-            let cleared = app.state::<AppState>().cleared.clone();
-            let running = app.state::<AppState>().running.clone();
-            let paused = app.state::<AppState>().paused.clone();
-            let cmd_tx = app.state::<AppState>().cmd_tx.clone();
-            app.handle().listen("pi-event", move |event| {
-                let payload = event.payload();
-                if payload.contains("\"type\":\"cleared\"")
-                    || payload.contains("\"type\":\"error\"")
-                    || payload.contains("已自动保存并停止")
-                {
-                    cleared.store(true, Ordering::SeqCst);
-                    running.store(false, Ordering::SeqCst);
-                    paused.store(false, Ordering::SeqCst);
-                    let _ = cmd_tx.lock().unwrap().take();
-                }
-            });
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let state = window.app_handle().state::<AppState>();
-                if state.running.load(Ordering::SeqCst) {
-                    // Postpone the close so the worker can write the final result
-                    // file first, without blocking the main event loop (which
-                    // would deadlock event emission to the WebView).
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    let state = window.app_handle().state::<AppState>();
+                    if !state.worker_alive.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    // Prevent close while we save; only one waiter thread.
                     api.prevent_close();
-                    state.abort.store(true, Ordering::SeqCst);
+                    if state.closing.swap(true, Ordering::SeqCst) {
+                        return;
+                    }
+                    if let Some(abort) = state.abort.lock().unwrap().as_ref() {
+                        abort.store(true, Ordering::SeqCst);
+                    }
                     if let Some(tx) = state.cmd_tx.lock().unwrap().take() {
                         let _ = tx.send(WorkerCommand::Clear);
                     }
                     let win = window.clone();
-                    let cleared = state.cleared.clone();
+                    let alive = state.worker_alive.clone();
                     std::thread::spawn(move || {
-                        let wait_until = Instant::now() + Duration::from_secs(5);
-                        while !cleared.load(Ordering::SeqCst) && Instant::now() < wait_until {
-                            std::thread::sleep(Duration::from_millis(20));
+                        let wait_until = Instant::now() + Duration::from_secs(120);
+                        while alive.load(Ordering::SeqCst) && Instant::now() < wait_until {
+                            std::thread::sleep(Duration::from_millis(30));
                         }
-                        let _ = win.close();
+                        let _ = win.destroy();
                     });
                 }
+                WindowEvent::ThemeChanged(theme) => {
+                    #[cfg(target_os = "windows")]
+                    {
+                        let dark = matches!(theme, tauri::Theme::Dark);
+                        if let Some(webview) =
+                            window.app_handle().get_webview_window(window.label())
+                        {
+                            apply_fluent_window(&webview, dark);
+                        }
+                    }
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        let _ = (window, theme);
+                    }
+                }
+                _ => {}
             }
         })
         .run(tauri::generate_context!())

@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="./styles/animations.css" />
 </head>
 <body>
-  <!-- Native Mica shows through this layer on Windows 11; elsewhere it simulates Mica with CSS. -->
-  <div class="mica-backdrop" aria-hidden="true"></div>
+  <!-- Opaque Fluent backdrop shared across platforms for consistent rendering. -->
+  <div class="fluent-backdrop" aria-hidden="true"></div>
 
   <div class="app-shell" id="appShell">
     <!-- Windows 11 Settings style NavigationView -->

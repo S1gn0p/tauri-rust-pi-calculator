@@ -4,10 +4,10 @@
    ========================================================================== */
 
 :root {
-  /* Typography — Segoe UI Variable first, system CJK fallback */
-  --font-sans: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  --font-mono: "Cascadia Mono", "Cascadia Code", "Consolas", "Segoe UI Mono", monospace;
+  /* Prefer Fluent fonts on Windows, with common cross-platform fallbacks. */
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Arial", "Noto Sans", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", "Arial", "Noto Sans", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", "Noto Sans Mono", "DejaVu Sans Mono", monospace;
 
   /* Geometry */
   --radius-window: 8px;
@@ -23,12 +23,10 @@
   --dur-nav: 230ms;
 
   /* Light theme — Fluent 2 neutral surfaces */
-  --mica-tint-1: rgba(232, 240, 250, 0.55);
-  --mica-tint-2: rgba(246, 244, 252, 0.48);
-  --bg-layer: rgba(243, 243, 243, 0.62);
-  --nav-bg: rgba(246, 246, 246, 0.52);
-  --card-bg: rgba(255, 255, 255, 0.74);
-  --card-bg-hover: rgba(255, 255, 255, 0.88);
+  --bg-layer: rgba(243, 243, 243, 0.30);
+  --nav-bg: rgba(249, 249, 249, 0.38);
+  --card-bg: rgba(255, 255, 255, 0.62);
+  --card-bg-hover: rgba(255, 255, 255, 0.72);
   --card-stroke: rgba(0, 0, 0, 0.075);
   --card-stroke-hover: rgba(0, 0, 0, 0.13);
   --divider: rgba(0, 0, 0, 0.08);
@@ -67,12 +65,10 @@
 }
 
 :root.theme-dark {
-  --mica-tint-1: rgba(28, 46, 68, 0.42);
-  --mica-tint-2: rgba(44, 34, 62, 0.35);
-  --bg-layer: rgba(32, 32, 32, 0.56);
-  --nav-bg: rgba(28, 28, 28, 0.46);
-  --card-bg: rgba(48, 48, 48, 0.66);
-  --card-bg-hover: rgba(56, 56, 56, 0.78);
+  --bg-layer: rgba(32, 32, 32, 0.30);
+  --nav-bg: rgba(28, 28, 28, 0.38);
+  --card-bg: rgba(46, 46, 46, 0.62);
+  --card-bg-hover: rgba(56, 56, 56, 0.72);
   --card-stroke: rgba(255, 255, 255, 0.085);
   --card-stroke-hover: rgba(255, 255, 255, 0.17);
   --divider: rgba(255, 255, 255, 0.1);
@@ -123,12 +119,11 @@ html, body {
   font-size: 14px;
   line-height: 1.45;
   color: var(--text-primary);
-  /* Native Mica/DWM backdrop is visible through the transparent WebView. */
-  background: transparent;
+  background: transparent !important;
+  background-color: transparent !important;
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
-
 button, input { font-family: inherit; font-size: inherit; color: inherit; }
 code { font-family: var(--font-mono); }
 

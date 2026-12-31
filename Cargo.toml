@@ -7,4 +7,3 @@ resolver = "2"
 # LTO build. The π kernel is already O(n log² n) and needs no LTO to be fast.
 [profile.release]
 opt-level = 3
-panic = "abort"

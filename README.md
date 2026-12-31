@@ -1,13 +1,13 @@
 # π Calculator — Windows 11 Fluent 2 (Tauri 2 + Rust)
 
-[English](#english) | [中文](#中文)
+[![English](https://img.shields.io/badge/English-0078D4?style=for-the-badge)](#english) [![中文](https://img.shields.io/badge/中文-2EA043?style=for-the-badge)](#中文)
 
 ---
 
 <a id="english"></a>
 ## English
 
-Rebuild the original egui version as a **Tauri 2 + Web frontend** desktop app with a Windows 11 "Settings / Microsoft Store" style. The π algorithm is replaced from Spigot to **Chudnovsky formula + binary splitting**, producing exact digits and orders-of-magnitude speed improvements.
+Rebuild the original egui version as a **Tauri 2 + Web frontend** Fluent-style desktop app, replacing the π algorithm from Spigot with the **Chudnovsky formula + binary splitting**, producing exact digits and orders-of-magnitude speed improvements. The app uses a transparent window with translucent Fluent surfaces; Windows uses native DWM backdrops, while Linux transparency/blur is provided by the desktop compositor.
 
 The legacy egui implementation is fully preserved in `legacy-egui/`, and can still be built and run independently for comparison.
 
@@ -19,12 +19,12 @@ PR/
 ├── package.json               # @tauri-apps/cli, npm run dev / build
 ├── src-tauri/
 │   ├── Cargo.toml             # tauri 2 + dashu 0.6.5 (fma-ntt)
-│   ├── tauri.conf.json        # Transparent window, withGlobalTauri, frontendDist = ../web
+│   ├── tauri.conf.json        # Opaque window, withGlobalTauri, frontendDist = ../web
 │   ├── capabilities/default.json
 │   ├── build.rs
 │   ├── icons/                 # 32/128/128@2x PNG + icon.ico
 │   └── src/
-│       ├── main.rs            # Tauri commands, Mica/DWM native window, save-on-close
+│       ├── main.rs            # Tauri commands, Windows DWM appearance, save-on-close
 │       ├── pi.rs              # Chudnovsky binary splitting, worker thread, pause/reset/save
 │       └── memory.rs          # GlobalMemoryStatusEx / /proc/meminfo memory detection
 ├── web/                       # Static frontend, no npm frontend build step required
@@ -38,7 +38,7 @@ PR/
 └── legacy-egui/               # Old egui/Spigot version (preserved)
 ```
 
-### Features
+### Features (identical to the legacy version)
 
 - **Custom left NavigationView**: "Calculator" / "Memory Settings" (English UI by default, switchable to Chinese), icon + label; hamburger button expands/collapses the sidebar; the blue vertical selection indicator slides smoothly using `transform: translateY()` + `transition: 230ms cubic-bezier(0.2, 0, 0, 1)`.
 - **Calculator page**: "Start Calculation" → "Pause" → "Resume"; pausing preserves the current arbitrary-precision state and result without restarting, and consumes no CPU while paused; "Reset to 0" saves the current result first, then releases calculation memory and stops the thread.
@@ -49,17 +49,17 @@ PR/
 
 | Effect | Implementation | Native Fidelity |
 | --- | --- | --- |
-| Mica backdrop | Windows 11: `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)` native Mica; non-Win11 / Linux: CSS gradient + `backdrop-filter: blur(56px) saturate(150%)` simulation | **Native** (Win11 22H2+); approximate elsewhere |
-| Auto light/dark theme | Registry `AppsUseLightTheme` passed to frontend + `prefers-color-scheme` real-time listener + `DWMWA_USE_IMMERSIVE_DARK_MODE` title bar | **Native** |
-| 8px rounded window | `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` + `.app-shell { border-radius: 8px }` | **Native** |
+| Fluent background and cards | Translucent CSS surfaces; native Windows Mica/Acrylic where available | Desktop-compositor dependent |
+| Auto light/dark theme | `prefers-color-scheme` real-time listener; Windows synchronizes the DWM title bar theme | Follows system |
+| Window border and corners | Consistent content layout; DWM rounded corners on Windows; other systems follow desktop window decorations | Native window decoration |
 | NavigationView sliding indicator | Single element `transform: translateY(...)` + `230ms cubic-bezier(0.2,0,0,1)` | High-fidelity WinUI 3 clone |
 | Reveal hover highlight | `pointermove` updates `--mx/--my`, `radial-gradient` overlay, card 1px border glow clipped with mask | Approximate (not WinUI 3 compositor) |
 | Press rebound / card transitions | `scale(0.98)` + `--ease-fluent`, card hover background/border/shadow transitions | High-fidelity clone |
 | Page expand / collapse | `grid-template-columns` 220ms transition + label opacity fade + page crossfade | High-fidelity clone |
 | Slider / Toggle / Scrollbar | Custom `::-webkit-slider-thumb`, Win11 42×22 ToggleSwitch, 8px rounded thin scrollbar | High-fidelity clone |
-| Fonts | `Segoe UI Variable Display / Text`, Chinese fallback "Microsoft YaHei UI" | **Native** |
+| Fonts | Prefer Segoe UI; fall back to Arial / Noto Sans on other platforms; Chinese uses available system fonts | System font fallback |
 
-Rust cannot directly use the WinUI 3 XAML runtime, so this project uses **Tauri native window + DWM native Mica/rounded corners/title bar + a Fluent 2 design-token WebView UI**. Except for the Reveal glow and some control details implemented as CSS approximations, the look and feel matches the Windows 11 Settings app.
+Rust cannot directly use the WinUI 3 XAML runtime, so this project uses **Tauri native window + a Fluent 2 design-token WebView UI**; Windows keeps native title bar decoration, and the app content stays as consistent as possible across platforms.
 
 ### Performance (Why It Is Faster)
 
@@ -72,13 +72,13 @@ The old Spigot implementation performed one big-integer division per digit and f
 
 Release measurements (local Linux x86_64, 8 cores, `cargo test --release`):
 
-| Decimal Digits | Chudnovsky Time | Estimated Peak Memory |
+| Decimal Digits | Chudnovsky Time | Memory Budget Limit |
 | --- | --- | --- |
-| 10,000 | ~3 ms (≈3.2M digits/s) | ~2 MB |
-| 100,000 | ~43 ms (≈2.35M digits/s) | ~3 MB |
-| 1,000,000 | ~0.75 s (≈1.34M digits/s) | ~17 MB |
+| 10,000 | ~4.6 ms (≈2.17M digits/s) | 64 MiB |
+| 100,000 | ~78 ms (≈1.28M digits/s) | 67 MiB |
+| 1,000,000 | ~0.89 s (≈1.12M digits/s) | 102 MiB |
 
-The worker thread's full doubling progression from 128 → 1,000,000 digits takes about **0.54 s** (about 8–10% faster than recomputing each stage thanks to caching). Compared with the old version's ~2 s cumulative time without parallelism/caching, this is roughly 3–4× faster. Old Spigot Rust release generates 2,000 digits in about 1.06 s (~1,900 digits/s); at the 100k-digit scale, the new algorithm is about **3 orders of magnitude** faster. Run `cargo test -p pi_fluent_tauri --release benchmark_large_precisions -- --ignored --nocapture` to reproduce large-precision benchmarks; `profile_stages` / `profile_cumulative_progression` show per-stage timings.
+Test environment: Linux x86_64, 8 Rayon threads, release build. The optimized divide-and-conquer merge reduced that 16M-digit stage from about 5.95 s to about 5.32 s; caching across a full doubling progression yields about a 10% gain. Run `cargo test -p pi_fluent_tauri --release benchmark_large_precisions -- --ignored --nocapture` to reproduce throughput numbers; `profile_stages` / `profile_cumulative_progression` show per-stage timings.
 
 ### Build and Run
 
@@ -105,7 +105,7 @@ cargo test -p pi_fluent_tauri --release
 <a id="中文"></a>
 ## 中文
 
-把原来的 egui 版重建为 **Tauri 2 + Web 前端** 的 Windows 11「设置 / Microsoft Store」风格桌面应用，并把 π 算法从 Spigot 换成 **Chudnovsky 公式 + 二分（binary splitting）**，精度结果完全精确，速度提升数个数量级。
+把原来的 egui 版重建为 **Tauri 2 + Web 前端** 的 Fluent 风格桌面应用，并把 π 算法从 Spigot 换成 **Chudnovsky 公式 + 二分（binary splitting）**，精度结果完全精确，速度提升数个数量级。窗口使用透明背景和半透明 Fluent 表面；Windows 使用 DWM 云母/亚克力效果，Linux 的透明与模糊效果由桌面合成器提供。
 
 旧版 egui 实现完整保留在 `legacy-egui/`，仍可独立编译运行，方便对比。
 
@@ -122,7 +122,7 @@ PR/
 │   ├── build.rs
 │   ├── icons/                 # 32/128/128@2x PNG + icon.ico
 │   └── src/
-│       ├── main.rs            # Tauri 命令、Mica/DWM 原生窗口、关闭前保存
+│       ├── main.rs            # Tauri 命令、Windows DWM 外观、关闭前保存
 │       ├── pi.rs              # Chudnovsky 二分计算、工作线程、暂停/清0/保存
 │       └── memory.rs          # GlobalMemoryStatusEx / /proc/meminfo 内存检测
 ├── web/                       # 静态前端，无需 npm 前端构建步骤
@@ -136,7 +136,7 @@ PR/
 └── legacy-egui/               # 旧 egui/Spigot 版本（保留）
 ```
 
-### 功能
+### 功能（与旧版完全一致）
 
 - **左侧自绘 NavigationView**：「计算界面」/「内存设置」（默认英文界面，可切换中文），图标 + 文字；汉堡按钮展开/折叠侧栏；蓝色竖条指示器用 `transform: translateY()` + `transition: 230ms cubic-bezier(0.2, 0, 0, 1)` 平滑滑动。
 - **计算界面**：「开始计算」→「暂停计算」→「继续计算」；暂停时保留已算出的任意精度状态与结果，不从头重算，暂停期间不占 CPU；「清 0」先保存当前结果，再释放计算内存并停止线程。
@@ -147,17 +147,17 @@ PR/
 
 | 效果 | 实现方式 | 接近原生程度 |
 | --- | --- | --- |
-| Mica 云母背景 | Windows 11：`DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)` 原生 Mica；非 Win11 / Linux：CSS 渐变 + `backdrop-filter: blur(56px) saturate(150%)` 模拟 | **原生**（Win11 22H2+）；其余为近似 |
-| 深/浅色自动跟随 | 注册表 `AppsUseLightTheme` 传给前端 + `prefers-color-scheme` 实时监听 + `DWMWA_USE_IMMERSIVE_DARK_MODE` 标题栏 | **原生** |
-| 8px 圆角窗口 | `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` + `.app-shell { border-radius: 8px }` | **原生** |
+| Fluent 背景与卡片 | 半透明 CSS 表面；Windows 使用原生 DWM Mica/Acrylic，Linux 由桌面合成器处理 | 依赖桌面合成器 |
+| 深/浅色自动跟随 | `prefers-color-scheme` 实时监听；Windows 同步设置 DWM 标题栏主题 | 跟随系统 |
+| 窗口边框与圆角 | 内容区布局一致；Windows 使用 DWM 圆角，其他系统遵循桌面环境窗口装饰 | 原生窗口装饰 |
 | NavigationView 滑动指示条 | 单元素 `transform: translateY(...)` + `230ms cubic-bezier(0.2,0,0,1)` | 高仿 WinUI 3 |
 | Reveal 悬停高亮 | `pointermove` 更新 `--mx/--my`，`radial-gradient` 叠加，卡片 1px 边框光晕用 mask 裁切 | 近似（非 WinUI 3 合成器） |
 | 按下回弹 / 卡片过渡 | `scale(0.98)` + `--ease-fluent`，卡片 hover 背景/边框/阴影过渡 | 高仿 |
 | 页面展开 / 折叠 | `grid-template-columns` 220ms 过渡 + 标签透明度渐变 + 页面 crossfade | 高仿 |
 | 滑块 / 开关 / 滚动条 | 自定义 `::-webkit-slider-thumb`、Win11 42×22 ToggleSwitch、8px 圆角细滚动条 | 高仿 |
-| 字体 | `Segoe UI Variable Display / Text`，中文回退「微软雅黑 UI」 | **原生** |
+| 字体 | 优先使用 Segoe UI，其他平台回退 Arial / Noto Sans；中文使用系统可用字体 | 系统字体回退 |
 
-Rust 无法直接使用 WinUI 3 XAML 运行时，因此这里采用 **Tauri 原生窗口 + DWM 原生 Mica/圆角/标题栏 + Fluent 2 设计 token 的 WebView 界面**；除 Reveal 光晕与部分控件细节为 CSS 近似外，其余观感与 Windows 11 设置应用一致。
+Rust 无法直接使用 WinUI 3 XAML 运行时，因此这里采用 **Tauri 透明原生窗口 + Fluent 2 设计 token 的 WebView 界面**。Linux 下是否模糊桌面壁纸由合成器决定；Niri 需要启用对应的窗口背景模糊规则，单靠 WebView CSS 无法模糊窗口外部的桌面内容。
 
 ### 性能（为什么更快）
 
@@ -170,13 +170,13 @@ Rust 无法直接使用 WinUI 3 XAML 运行时，因此这里采用 **Tauri 原�
 
 Release 实测（本机 Linux x86_64，8 核，`cargo test --release`）：
 
-| 小数位数 | Chudnovsky 耗时 | 估算峰值内存 |
+| 小数位数 | Chudnovsky 耗时 | 内存预算上限 |
 | --- | --- | --- |
-| 10,000 | ~3 ms（≈320 万位/秒） | ~2 MB |
-| 100,000 | ~43 ms（≈235 万位/秒） | ~3 MB |
-| 1,000,000 | ~0.75 s（≈134 万位/秒） | ~17 MB |
+| 10,000 | ~4.6 ms（≈217 万位/秒） | 64 MiB |
+| 100,000 | ~78 ms（≈128 万位/秒） | 67 MiB |
+| 1,000,000 | ~0.89 s（≈112 万位/秒） | 102 MiB |
 
-工作线程的 128 → 1,000,000 位完整倍增推进约 **0.54 s**（利用缓存时比每阶段重算快约 8–10%）；对照旧版无并行/无缓存的 ~2 s 累积时间提升约 3–4 倍。旧版 Spigot Rust release 生成 2,000 位约 1.06 s（约 1,900 位/秒）；在 10 万位量级新算法快约 **3 个数量级**。运行 `cargo test -p pi_fluent_tauri --release benchmark_large_precisions -- --ignored --nocapture` 可复现大位数基准，`profile_stages` / `profile_cumulative_progression` 可查看各阶段耗时。
+测试环境：Linux x86_64，8 个 Rayon 线程，release 构建。优化后的分治合并在 16M 位基准中将该阶段从约 5.95 s 降至约 5.32 s；完整倍增推进的缓存收益约 10%。运行 `cargo test -p pi_fluent_tauri --release benchmark_large_precisions -- --ignored --nocapture` 可复现吞吐数据，`profile_stages` / `profile_cumulative_progression` 可查看阶段耗时。
 
 ### 构建与运行
 

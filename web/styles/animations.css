@@ -46,9 +46,10 @@
 }
 .card.reveal-target:hover::after { opacity: 1; }
 
-/* Smooth press feedback (scale ~0.98) with elastic-feeling release */
+/* Smooth press feedback (scale ~0.98) with elastic-feeling release.
+   Do not keep permanent `will-change` on controls: it creates hundreds of
+   compositor layers in WebView2 and degrades scrolling / DWM Mica composition. */
 .accent-button, .standard-button, .subtle-button, .nav-item, .icon-button {
-  will-change: transform;
   transition-timing-function: var(--ease-fluent);
 }
 .accent-button:active,
@@ -57,31 +58,29 @@
 .nav-item:active { transform: scale(0.98); }
 .icon-button:active { transform: scale(0.96); }
 
-/* Page crossfade + slight vertical slide (no abrupt jump) */
+/* WinUI 3 page entrance transition.
+   Pages live in normal block flow (NOT stacked grid-area cells) so an inactive
+   page can never overlap the active page, topbar or language switcher. */
 .page {
-  grid-area: page;
-  display: flex;
+  display: none;
   flex-direction: column;
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(10px);
-  pointer-events: none;
-  transition:
-    opacity var(--dur-nav) var(--ease-fluent),
-    transform var(--dur-nav) var(--ease-fluent),
-    visibility 0s linear var(--dur-nav);
 }
 .page.active {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  pointer-events: auto;
-  transition-delay: 0s;
+  display: flex;
+  animation: page-enter var(--dur-nav) var(--ease-fluent) backwards;
+}
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .content-inner {
-  display: grid;
-  grid-template-areas: "page";
-  align-items: start;
+  display: block;
 }
 
 /* Badge / status gentle pulse while computing */

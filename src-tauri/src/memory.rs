@@ -10,6 +10,9 @@ pub const FALLBACK_LIMIT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 pub struct SystemMemory {
     pub total_bytes: u64,
     pub available_bytes: u64,
+    /// Windows: commit (pagefile-backed) available bytes. More relevant than
+    /// physical RAM for large heap allocations that may live in commit.
+    pub commit_available_bytes: u64,
 }
 
 pub fn system_memory() -> Option<SystemMemory> {
@@ -64,6 +67,7 @@ fn system_memory_windows() -> Option<SystemMemory> {
     Some(SystemMemory {
         total_bytes: status.ull_total_phys,
         available_bytes: status.ull_avail_phys,
+        commit_available_bytes: status.ull_avail_page_file,
     })
 }
 
@@ -90,6 +94,7 @@ fn system_memory_proc() -> Option<SystemMemory> {
     Some(SystemMemory {
         total_bytes: total,
         available_bytes: available,
+        commit_available_bytes: available,
     })
 }
 
@@ -104,6 +109,11 @@ pub fn default_limit_bytes() -> u64 {
 /// Safety threshold below which unlimited mode stops and saves.
 pub fn low_memory_threshold(mem: &SystemMemory) -> u64 {
     (mem.total_bytes / 50).clamp(64 * 1024 * 1024, 256 * 1024 * 1024)
+}
+
+/// Memory considered "available for another big allocation" (conservative).
+pub fn effective_available_bytes(mem: &SystemMemory) -> u64 {
+    mem.available_bytes.min(mem.commit_available_bytes)
 }
 
 pub fn format_bytes(bytes: u64) -> String {
