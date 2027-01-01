@@ -50,7 +50,6 @@
   border-radius: 0;
   overflow: hidden;
   background: transparent;
-  transition: grid-template-columns var(--dur-nav) var(--ease-fluent);
 }
 .app-shell.collapsed { grid-template-columns: var(--nav-collapsed) minmax(0, 1fr); }
 
@@ -77,6 +76,7 @@
   height: 44px;
   padding: 0 4px;
   margin-bottom: 14px;
+  transition: gap var(--dur-nav) var(--ease-fluent);
 }
 .icon-button {
   display: inline-grid;
@@ -114,10 +114,19 @@
   line-height: 1;
   box-shadow: 0 2px 8px rgba(0, 103, 192, 0.25);
   opacity: 1;
-  transition: opacity var(--dur-nav) var(--ease-fluent), transform var(--dur-nav) var(--ease-fluent);
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 0 28px;
+  transition: flex-basis var(--dur-nav) var(--ease-fluent),
+              opacity var(--dur-nav) var(--ease-fluent),
+              transform var(--dur-nav) var(--ease-fluent);
 }
-.app-shell.collapsed .brand-mark { display: none; }
-.app-shell.collapsed .nav-top { padding: 0; justify-content: center; gap: 0; }
+.app-shell.collapsed .brand-mark {
+  flex-basis: 0;
+  opacity: 0;
+  transform: scale(0.8);
+}
+.app-shell.collapsed .nav-top { gap: 0; }
 
 .nav-items { position: relative; display: flex; flex-direction: column; gap: 3px; }
 
@@ -132,7 +141,7 @@
   background: var(--accent);
   box-shadow: 0 0 8px rgba(0, 103, 192, 0.35);
   transform: translateY(12px);
-  transition: transform var(--dur-nav) var(--ease-fluent), height var(--dur-nav) var(--ease-fluent);
+  transition: left var(--dur-nav) var(--ease-fluent), height var(--dur-nav) var(--ease-fluent);
   pointer-events: none;
   z-index: 2;
 }
@@ -156,6 +165,8 @@
   transition: background var(--dur-fast) var(--ease-fluent),
               border-color var(--dur-fast) var(--ease-fluent),
               transform var(--dur-fast) var(--ease-fluent),
+              padding var(--dur-nav) var(--ease-fluent),
+              gap var(--dur-nav) var(--ease-fluent),
               color var(--dur-fast) var(--ease-fluent);
 }
 .nav-item:hover {
@@ -173,11 +184,24 @@
 .nav-icon svg { width: 20px; height: 20px; }
 .nav-label {
   font-size: 13.5px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: clip;
   opacity: 1;
-  transition: opacity 160ms var(--ease-fluent);
+  white-space: nowrap;
+  transition: max-width var(--dur-nav) var(--ease-fluent),
+              opacity var(--dur-nav) var(--ease-fluent),
+              transform var(--dur-nav) var(--ease-fluent);
 }
-.app-shell.collapsed .nav-item { padding: 0; justify-content: center; gap: 0; }
-.app-shell.collapsed .nav-label { position: absolute; left: 50px; opacity: 0; pointer-events: none; }
+.app-shell.collapsed .nav-item { padding: 0 16px; gap: 0; }
+.app-shell.collapsed .nav-label {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-8px);
+  pointer-events: none;
+}
 .app-shell.collapsed .nav-indicator { left: -8px; }
 
 .nav-footer {
@@ -190,11 +214,18 @@
   font-size: 11.5px;
   white-space: nowrap;
   overflow: hidden;
+  transition: padding var(--dur-nav) var(--ease-fluent), gap var(--dur-nav) var(--ease-fluent);
 }
 .footer-dot { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-.footer-text { opacity: 1; transition: opacity var(--dur-nav) var(--ease-fluent); }
-.app-shell.collapsed .nav-footer { padding: 10px 0 2px; justify-content: center; }
-.app-shell.collapsed .footer-text { display: none; }
+.footer-text {
+  max-width: 180px;
+  min-width: 0;
+  overflow: hidden;
+  opacity: 1;
+  transition: max-width var(--dur-nav) var(--ease-fluent), opacity var(--dur-nav) var(--ease-fluent);
+}
+.app-shell.collapsed .nav-footer { gap: 0; }
+.app-shell.collapsed .footer-text { max-width: 0; opacity: 0; }
 
 /* --------------------------------------------------------------------------
    Content area & Settings-style cards
@@ -339,21 +370,32 @@
 :root.theme-dark .state-badge.paused { color: #f5c352; }
 
 .digits-viewport {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
   height: 128px;
   overflow-y: auto;
   padding: 12px 14px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
+  direction: ltr;
+  text-align: left;
   user-select: text;
   contain: layout paint;
 }
 .digits-text {
+  display: block;
+  width: 100%;
+  margin: 0;
   font-family: var(--font-mono);
   font-size: 14px;
   line-height: 1.7;
   letter-spacing: 0.01em;
   color: var(--text-primary);
+  direction: ltr;
+  text-align: left;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -440,7 +482,16 @@
 /* Progress ring (WinUI 3 style) */
 .progress-ring { width: 32px; height: 32px; flex: 0 0 auto; }
 .progress-ring[hidden] { display: none; }
-.progress-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.progress-ring svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  animation: progress-ring-spin 1.6s linear infinite;
+}
+@keyframes progress-ring-spin {
+  to { transform: rotate(270deg); }
+}
 .ring-track { fill: none; stroke: var(--track-bg); stroke-width: 3.5; }
 .ring-arc {
   fill: none;
@@ -448,9 +499,7 @@
   stroke-width: 3.5;
   stroke-linecap: round;
   stroke-dasharray: 26 75;
-  animation: ring-spin 1.6s linear infinite;
 }
-@keyframes ring-spin { to { stroke-dashoffset: -101; } }
 
 /* Save record */
 .save-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }

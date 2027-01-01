@@ -200,6 +200,7 @@ const els = {
   navIndicator: $('navIndicator'),
   statusText: $('statusText'),
   progressRing: $('progressRing'),
+  progressRingSvg: $('progressRing')?.querySelector('svg'),
   stateBadge: $('stateBadge'),
   digitsHead: $('digitsHead'),
   digitsEllipsis: $('digitsEllipsis'),
@@ -262,14 +263,28 @@ document.addEventListener('pointermove', (e) => {
 /* --------------------------------------------------------------------------
    NavigationView: sliding blue indicator + collapsible pane
    -------------------------------------------------------------------------- */
-function moveIndicator() {
+function moveIndicator(animate = false) {
   const active = els.navItems.querySelector('.nav-item.active');
   if (!active) return;
   const top = active.offsetTop + (active.offsetHeight - 18) / 2;
-  els.navIndicator.style.transform = `translateY(${top}px)`;
+  const target = `translateY(${top}px)`;
+  if (!animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    els.navIndicator.style.transform = target;
+    return;
+  }
+  const current = getComputedStyle(els.navIndicator).transform;
+  els.navIndicator.getAnimations().forEach((animation) => animation.cancel());
+  const from = current === 'none' ? 'translateY(12px)' : current;
+  els.navIndicator.style.transform = from;
+  els.navIndicator.animate(
+    [{ transform: from }, { transform: target }],
+    { duration: 230, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' }
+  );
 }
 
 function switchPage(name) {
+  const nextPage = document.getElementById(`page-${name}`);
+  if (!nextPage || nextPage.classList.contains('active')) return;
   document.querySelectorAll('.page').forEach((p) =>
     p.classList.toggle('active', p.id === `page-${name}`)
   );
@@ -279,17 +294,41 @@ function switchPage(name) {
     if (active) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
   });
-  moveIndicator();
+  nextPage.getAnimations().forEach((animation) => animation.cancel());
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    nextPage.animate(
+      [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 230, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+    );
+  }
+  moveIndicator(true);
 }
 
 document.querySelectorAll('.nav-item').forEach((item) => {
   item.addEventListener('click', () => switchPage(item.dataset.page));
 });
 els.paneToggle.addEventListener('click', () => {
-  els.shell.classList.toggle('collapsed');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const currentColumns = getComputedStyle(els.shell).gridTemplateColumns;
+  els.shell.getAnimations().forEach((animation) => animation.cancel());
+  const collapsing = !els.shell.classList.contains('collapsed');
+  const navWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(
+    collapsing ? '--nav-collapsed' : '--nav-expanded'
+  ));
+  els.shell.classList.toggle('collapsed', collapsing);
+  if (!reduceMotion) {
+    const remainingWidth = Math.max(0, els.shell.clientWidth - navWidth);
+    els.shell.animate(
+      [
+        { gridTemplateColumns: currentColumns },
+        { gridTemplateColumns: `${navWidth}px ${remainingWidth}px` },
+      ],
+      { duration: 230, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+    );
+  }
 });
-els.navView.addEventListener('transitionend', (e) => {
-  if (e.propertyName === 'width' || e.propertyName === 'grid-template-columns') moveIndicator();
+els.shell.addEventListener('transitionend', (e) => {
+  if (e.propertyName === 'grid-template-columns') moveIndicator();
 });
 window.addEventListener('resize', moveIndicator);
 
@@ -308,6 +347,7 @@ function renderDigits() {
     els.digitsTail.textContent = ui.tail;
     els.digitsEllipsis.hidden = false;
   }
+  els.digitsViewport.scrollTop = 0;
 }
 
 function showDigitPreview(payload) {
