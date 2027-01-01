@@ -1,5 +1,6 @@
 Windows:<img width="1920" height="1080" alt="Windows" src="https://github.com/user-attachments/assets/44d83676-49d8-40dd-9979-d90e898d467e" />
-ArchLinux-Niri:
+ArchLinux-Niri:<img width="1920" height="1080" alt="2027-01-01_16-04-14" src="https://github.com/user-attachments/assets/00646e8a-0316-4676-b79c-a3e6e65d8067" />
+
 # π Calculator — Windows 11 Fluent 2 (Tauri 2 + Rust)
 
 [![English](https://img.shields.io/badge/English-0078D4?style=for-the-badge)](#english) [![中文](https://img.shields.io/badge/中文-2EA043?style=for-the-badge)](#中文)
